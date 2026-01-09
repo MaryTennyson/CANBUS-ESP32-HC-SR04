@@ -1,0 +1,70 @@
+#include <SPI.h>
+#include <mcp2515.h>
+
+
+
+#define CS_PIN 5
+
+
+MCP2515 mcp2515(CS_PIN); // CS pin D5
+
+struct can_frame rxMsg;
+
+const unsigned long RX_PERIOD = 100; // ms (10 Hz)
+
+uint8_t msb;
+uint8_t lsb;
+uint16_t distance_B;
+float distance;
+
+void setup() {
+  Serial.begin(115200);
+
+  SPI.begin(18, 19, 23, CS_PIN);
+  mcp2515.reset();
+  mcp2515.setBitrate(CAN_500KBPS, MCP_8MHZ);
+  mcp2515.setNormalMode();
+
+  Serial.println("CAN Receiver Started");
+
+}
+
+void loop() {
+ 
+  Serial.println("////////////////");
+ if(mcp2515.readMessage(&rxMsg)== MCP2515::ERROR_OK){
+   Serial.print("ID: 0x");
+   Serial.print(rxMsg.can_id, HEX);
+  receivedDistance(rxMsg);
+ }
+
+  delay(RX_PERIOD);
+}
+
+
+ void receivedDistance(const can_frame &rxMsg){
+
+ msb =rxMsg.data[0];
+ lsb= rxMsg.data[1];
+ Serial.println();
+ printBinary(msb);
+ printBinary(lsb);
+ Serial.print("Raw bytes: ");
+ Serial.print(rxMsg.data[0], HEX);        //MSB (Binary) in Hex
+ Serial.print(" ");
+ Serial.println(rxMsg.data[1], HEX);      //LSB (Binary) in Hex
+ distance_B= ((uint16_t)msb << 8) | lsb;  //MSB+LSB in Binary Form
+ distance= ((float)distance_B)/100;       //Binary form converted into float form in cm
+ Serial.println( "Your distance is :");
+ Serial.println(distance);
+ Serial.print(" cm");
+ }
+
+ void printBinary(uint8_t value) {
+    for (int i = 7; i >= 0; i--) {
+        Serial.print((value >> i) & 1);
+    }
+    Serial.println();
+    
+}
+
