@@ -1,0 +1,90 @@
+#include <SPI.h>
+#include <mcp2515.h>
+
+//HC-SR04 PINS
+const int trigPin = 12;
+const int echoPin = 14;
+
+//Distance
+long duration;
+float distanceCm;
+uint16_t distance;
+#define SOUND_SPEED 0.034 
+
+//MCP2515 variables
+#define CS_PIN 5
+#define CAN_RES_ID  0x120
+
+MCP2515 mcp2515(CS_PIN); // CS pin GPIO5
+struct can_frame txMsg;  // Message frame
+
+const unsigned long SEND_PERIOD = 100; // ms (10 Hz)
+
+
+void setup() {
+  Serial.begin(115200);
+
+  //Initilations of HC-SR04
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+
+  //Initilations of MCP2515
+  SPI.begin(18, 19, 23, CS_PIN);
+  mcp2515.reset();
+  mcp2515.setBitrate(CAN_500KBPS, MCP_8MHZ);
+  mcp2515.setNormalMode();
+}
+
+
+void loop() {
+  Serial.println("////////////////");
+  measureDistance();
+  sendDistanceCAN();
+  delay(SEND_PERIOD);
+}
+
+
+
+void measureDistance() {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  duration = pulseIn(echoPin, HIGH, 25000); 
+
+  if (duration > 0) {
+    distanceCm = duration * SOUND_SPEED / 2;
+    distance = (uint16_t)(distanceCm * 100); //Wanted to read 2 digits of decimals
+  } else {
+    distance = 0xFFFF; // invalid value
+  }
+
+  Serial.print("Distance: ");
+  Serial.print(distanceCm);
+  Serial.print(" cm");
+}
+
+void sendDistanceCAN() {
+  txMsg.can_id  = CAN_RES_ID;
+  txMsg.can_dlc = 2;
+  txMsg.data[0] = (distance >> 8) & 0xFF; // MSB was turned into first 8 bits
+  txMsg.data[1] = distance & 0xFF;        // LSB
+  Serial.println();
+  printBinary(txMsg.data[0]);
+  printBinary(txMsg.data[1]);
+
+  if (mcp2515.sendMessage(&txMsg) == MCP2515::ERROR_OK) {
+    Serial.println("CAN distance sent");
+  } else {
+    Serial.println("CAN send error");
+  }
+}
+
+void printBinary(uint8_t value) {
+    for (int i = 7; i >= 0; i--) {
+        Serial.print((value >> i) & 1);
+    }
+    Serial.println();
+}
